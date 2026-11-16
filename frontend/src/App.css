@@ -12,7 +12,6 @@
   display: flex;
   width: 254px;
   flex-direction: column;
-  overflow-y: auto;
   padding: 27px 15px 20px;
   border-right: 1px solid var(--line);
   background: #11121b;
@@ -2019,7 +2018,6 @@
   .sidebar {
     z-index: 31;
     width: 264px;
-    padding-top: 20px;
     box-shadow: 20px 0 55px rgba(0, 0, 0, 0.3);
     transform: translateX(-105%);
     transition: transform 230ms ease;
@@ -2027,10 +2025,6 @@
 
   .sidebar.sidebar-open {
     transform: translateX(0);
-  }
-
-  .workspace-label {
-    margin-top: 28px;
   }
 
   .sidebar-backdrop {
