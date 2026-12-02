@@ -81,10 +81,10 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose }) {
   return (
     <>
       {isOpen && <button className="sidebar-backdrop" onClick={onClose} aria-label="Close navigation" />}
-      <aside className={`sidebar${isOpen ? " sidebar-open" : ""}`}>
+      <aside id="main-navigation" className={`sidebar${isOpen ? " sidebar-open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><Icon name="home" size={22} /></div>
-          <div>
+          <div className="brand-copy">
             <strong>EstateIQ</strong>
             <span>PAKISTAN REAL ESTATE</span>
           </div>
@@ -122,17 +122,21 @@ function Sidebar({ activePage, onNavigate, isOpen, onClose }) {
             </div>
           </div>
           <div className="sidebar-footnote">Built for smarter property decisions.</div>
+          <div className="sidebar-developer">
+            <strong>Faraz Ahmed</strong>
+            <span>Project Developer</span>
+          </div>
         </div>
       </aside>
     </>
   );
 }
 
-function Topbar({ page, connected, onMenuClick }) {
+function Topbar({ page, connected, onMenuClick, navigationOpen }) {
   const active = navigation.find((item) => item.id === page);
   return (
     <header className="topbar">
-      <button className="icon-button menu-button" onClick={onMenuClick} aria-label="Open navigation">
+      <button className="icon-button menu-button" onClick={onMenuClick} aria-label="Open navigation" aria-controls="main-navigation" aria-expanded={navigationOpen}>
         <Icon name="menu" />
       </button>
       <div className="topbar-title">
@@ -145,7 +149,10 @@ function Topbar({ page, connected, onMenuClick }) {
           <span>{connected ? "API connected" : "API offline"}</span>
         </div>
         <div className="topbar-divider" />
-        <div className="avatar" aria-label="Pakistan Real Estate project">PK</div>
+        <div className="profile-identity" aria-label="Faraz Ahmed">
+          <div className="avatar" aria-hidden="true">FA</div>
+          <span className="profile-name">Faraz Ahmed</span>
+        </div>
       </div>
     </header>
   );
@@ -164,9 +171,9 @@ function PageIntro({ eyebrow, title, description, action }) {
   );
 }
 
-function StatCard({ icon, label, value, note, accent = "violet" }) {
+function StatCard({ icon, label, value, note, accent = "violet", className = "" }) {
   return (
-    <article className="stat-card">
+    <article className={`stat-card ${className}`.trim()}>
       <div className={`stat-icon stat-${accent}`}><Icon name={icon} size={19} /></div>
       <div className="stat-copy">
         <span>{label}</span>
@@ -255,10 +262,10 @@ function Overview({ analytics, analyticsLoading, analyticsError, health, history
         <div><span className="eyebrow">AT A GLANCE</span><h2>Project overview</h2></div>
         <span className="data-source-note"><i /> Verified project data</span>
       </div>
-      <div className="stats-grid">
+      <div className="stats-grid overview-stats">
         <StatCard icon="building" label="Dataset properties" value={dataset ? formatNumber(dataset.records) : "—"} note={dataset ? `${formatNumber(dataset.pricedRecords)} priced records` : "Dataset summary unavailable"} />
         <StatCard icon="pin" label="Cities covered" value={dataset ? formatNumber(dataset.cities) : "—"} note="Distinct dataset cities" accent="blue" />
-        <StatCard icon="models" label="Active model" value={modelName} note={health?.status === "healthy" ? "Connected to prediction API" : "Waiting for API connection"} accent="teal" />
+        <StatCard icon="models" label="Active model" value={modelName} note={health?.status === "healthy" ? "Connected to prediction API" : "Waiting for API connection"} accent="teal" className="stat-card-active-model" />
         <StatCard icon="history" label="Your predictions" value={formatNumber(history.length)} note="This browser session" accent="orange" />
       </div>
 
@@ -372,8 +379,8 @@ function PredictionPage({ connected, history, onPrediction }) {
 
   const fields = [
     { name: "property_type", label: "Property type", type: "select", options: ["House", "Flat", "Upper Portion", "Lower Portion", "Plot"] },
-    { name: "city", label: "City", type: "text", placeholder: "e.g. Karachi" },
-    { name: "province_name", label: "Province / territory", type: "select", options: ["Sindh", "Punjab", "KPK", "Balochistan", "Islamabad Capital Territory"] },
+    { name: "city", label: "City", type: "select", options: ["Karachi", "Lahore", "Islamabad", "Rawalpindi", "Faisalabad"] },
+    { name: "province_name", label: "Province / territory", type: "select", options: ["Punjab", "Sindh", "Islamabad Capital"] },
     { name: "purpose", label: "Purpose", type: "select", options: ["For Sale", "For Rent"] },
     { name: "area_marla", label: "Area", type: "number", suffix: "Marla", min: "0.1", step: "0.1" },
     { name: "bedrooms", label: "Bedrooms", type: "number", suffix: "Beds", min: "0", step: "1" },
@@ -471,11 +478,11 @@ function AnalyticsPage({ analytics, loading, error }) {
   return (
     <div className="page-content">
       <PageIntro eyebrow="REAL DATA, CLEAR SIGNALS" title="Market analytics" description={`A view of ${formatNumber(analytics.dataset.records)} records from ${analytics.dataset.source}. Charts below are grouped from the project dataset.`} />
-      <div className="analytics-summary">
-        <div><span>Records analyzed</span><strong>{formatNumber(analytics.dataset.records)}</strong></div>
-        <div><span>Average listed price</span><strong>{formatPrice(analytics.dataset.averagePrice, true)}</strong></div>
-        <div><span>Cities</span><strong>{formatNumber(analytics.dataset.cities)}</strong></div>
-        <div><span>Provinces / territories</span><strong>{formatNumber(analytics.dataset.provinces)}</strong></div>
+      <div className="stats-grid analytics-summary">
+        <StatCard icon="building" label="Records analyzed" value={formatNumber(analytics.dataset.records)} note={`From ${analytics.dataset.source}`} />
+        <StatCard icon="area" label="Average listed price" value={formatPrice(analytics.dataset.averagePrice, true)} note="Across priced records" accent="blue" />
+        <StatCard icon="pin" label="Cities" value={formatNumber(analytics.dataset.cities)} note="Distinct dataset cities" accent="teal" />
+        <StatCard icon="about" label="Provinces / territories" value={formatNumber(analytics.dataset.provinces)} note="Regions represented" accent="orange" />
       </div>
       <div className="content-grid analytics-grid">
         <ChartCard title="City-wise average prices" subtitle="Top cities by record count · PKR">
@@ -541,7 +548,19 @@ function ModelsPage({ analytics, loading, error, health }) {
               <div className="comparison-title"><strong>{metric.label}</strong><span>{metric.key === "r2" ? "Higher is better" : "Lower is better"}</span></div>
               {models.map((model) => {
                 const value = Number(model[metric.key]) || 0;
-                return <div className="comparison-row" key={`${metric.key}-${model.name}`}><span>{model.name}</span><div className="bar-track"><i className={`bar-fill bar-${metric.color}`} style={{ width: `${metric.max ? Math.max(value / metric.max * 100, 2) : 0}%` }} /></div><strong>{metric.formatter(value)}</strong></div>;
+                return (
+                  <div
+                    className="comparison-row"
+                    key={`${metric.key}-${model.name}`}
+                    title={`${model.name}: ${metric.label} ${metric.formatter(value)}; ${metric.key === "r2" ? "higher" : "lower"} is better`}
+                  >
+                    <span>{model.name}</span>
+                    <div className="bar-track">
+                      <i className={`bar-fill bar-${metric.color}`} style={{ width: `${metric.max ? Math.max(value / metric.max * 100, 2) : 0}%` }} />
+                    </div>
+                    <strong>{metric.formatter(value)}</strong>
+                  </div>
+                );
               })}
             </div>
           ))}
@@ -565,13 +584,13 @@ function HistoryPage({ history, onNavigate }) {
               <tbody>
                 {history.map((item) => (
                   <tr key={item.id}>
-                    <td><span className="table-property-icon"><Icon name="home" size={16} /></span><strong>{item.property.property_type}</strong></td>
-                    <td>{item.property.city}, {item.property.province_name}</td>
-                    <td>{item.property.area_marla} marla</td>
-                    <td>{item.property.bedrooms} bd · {item.property.baths} ba</td>
-                    <td className="table-price">{formatPrice(item.predicted_price)}</td>
-                    <td><span className="table-model">{item.model}</span></td>
-                    <td>{new Date(item.createdAt).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" })}</td>
+                    <td data-label="Property"><span className="table-property-icon"><Icon name="home" size={16} /></span><strong>{item.property.property_type}</strong></td>
+                    <td data-label="Location">{item.property.city}, {item.property.province_name}</td>
+                    <td data-label="Area">{item.property.area_marla} marla</td>
+                    <td data-label="Rooms">{item.property.bedrooms} bd · {item.property.baths} ba</td>
+                    <td className="table-price" data-label="Predicted price">{formatPrice(item.predicted_price)}</td>
+                    <td data-label="Model"><span className="table-model">{item.model}</span></td>
+                    <td data-label="Date">{new Date(item.createdAt).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" })}</td>
                   </tr>
                 ))}
               </tbody>
@@ -598,6 +617,18 @@ function AboutPage({ health, analytics }) {
         <section className="panel about-card"><span className="about-card-icon about-card-blue"><Icon name="analytics" size={20} /></span><h3>Real dataset insights</h3><p>Charts are aggregates from the project's cleaned property CSV. Dataset totals and price summaries reflect the records provided with this project.</p><div className="about-info-row"><span>Source</span><strong>{analytics?.dataset.source || "Dataset summary unavailable"}</strong></div><div className="about-info-row"><span>Records</span><strong>{analytics ? formatNumber(analytics.dataset.records) : "Unavailable"}</strong></div></section>
         <section className="panel about-card"><span className="about-card-icon about-card-teal"><Icon name="models" size={20} /></span><h3>Model transparency</h3><p>Evaluation metrics are read from the supplied model comparison file. Only the Random Forest model is connected to live predictions.</p><div className="about-info-row"><span>Live model</span><strong>{health?.model || "Random Forest"}</strong></div><div className="about-info-row"><span>Metric coverage</span><strong>R² · MAE · RMSE</strong></div></section>
       </div>
+      <section className="panel about-developer" aria-labelledby="project-developer-heading">
+        <div className="about-card-icon about-card-blue"><Icon name="about" size={20} /></div>
+        <div className="about-developer-content">
+          <span className="eyebrow">PROJECT DEVELOPER</span>
+          <h3 id="project-developer-heading">Faraz Ahmed</h3>
+          <div className="developer-project">
+            <span>Project</span>
+            <strong>EstateIQ – AI-Powered Real Estate Price Prediction System</strong>
+          </div>
+          <p>Designed and developed by Faraz Ahmed as an AI-powered real estate price prediction and market analytics project focused on the Pakistan property market.</p>
+        </div>
+      </section>
       <div className="about-footnote"><Icon name="about" size={17} /><p>Predicted prices are model estimates, not professional valuations or guarantees of a property's market value. Analytics describe the supplied dataset and may not reflect current listings.</p></div>
     </div>
   );
@@ -660,7 +691,7 @@ function App() {
     <div className="app-shell">
       <Sidebar activePage={activePage} onNavigate={setActivePage} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="main-shell">
-        <Topbar page={activePage} connected={connected} onMenuClick={() => setSidebarOpen(true)} />
+        <Topbar page={activePage} connected={connected} onMenuClick={() => setSidebarOpen(true)} navigationOpen={sidebarOpen} />
         <main className="main-content">
           {activePage === "overview" && <Overview analytics={analytics} analyticsLoading={analyticsLoading} analyticsError={analyticsError} health={health} history={sortedHistory} onNavigate={setActivePage} />}
           {activePage === "predict" && <PredictionPage connected={connected} history={sortedHistory} onPrediction={addPrediction} />}
