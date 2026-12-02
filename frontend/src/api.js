@@ -1,8 +1,8 @@
 const API_BASE_URL = "https://ai-real-estate-backend.vercel.app";
 
 // Check FastAPI connection
-export const checkAPI = async () => {
-  const response = await fetch(`${API_BASE_URL}/health`);
+export const checkAPI = async (signal) => {
+  const response = await fetch(`${API_BASE_URL}/health`, { signal });
 
   if (!response.ok) {
     throw new Error("Backend connection failed");

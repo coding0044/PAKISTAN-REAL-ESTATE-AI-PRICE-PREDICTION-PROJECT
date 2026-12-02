@@ -33,6 +33,8 @@ const iconPaths = {
   download: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5", "M12 15V3"],
 };
 
+const MINIMUM_LOADING_DURATION = 3400;
+
 function Icon({ name, size = 20 }) {
   return (
     <svg
@@ -50,6 +52,37 @@ function Icon({ name, size = 20 }) {
         <path d={path} key={`${name}-${index}`} />
       ))}
     </svg>
+  );
+}
+
+function InitialLoadingScreen({ progress, fading }) {
+  return (
+    <div className={`initial-loader${fading ? " initial-loader-fading" : ""}`} role="status" aria-live="polite" aria-busy="true">
+      <div className="initial-loader-card">
+        <div className="initial-loader-brand">
+          <div className="initial-loader-mark"><Icon name="home" size={21} /></div>
+          <span>EstateIQ</span>
+        </div>
+        <span className="initial-loader-eyebrow"><i /> PAKISTAN PROPERTY INTELLIGENCE</span>
+        <h1 className="initial-loader-message">A clearer view of your next move.</h1>
+        <p className="initial-loader-caption">Bringing your verified property insights together.</p>
+        <div className="initial-loader-progress-copy" aria-hidden="true">
+          <strong key={progress}>{String(progress).padStart(2, "0")}</strong>
+          <span>%</span>
+        </div>
+        <div
+          className="initial-loader-track"
+          role="progressbar"
+          aria-label="Loading property insights"
+          aria-valuemin={1}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+        >
+          <span style={{ width: `${progress}%` }} />
+        </div>
+        <div className="initial-loader-footnote"><span /> Preparing your dashboard</div>
+      </div>
+    </div>
   );
 }
 
@@ -199,11 +232,14 @@ function ChartCard({ title, subtitle, children, className = "" }) {
 }
 
 function EmptyAnalytics({ loading, error }) {
+  const isLoading = loading && !error;
   return (
-    <div className="chart-empty">
-      <div className="empty-icon"><Icon name={error ? "about" : "analytics"} size={22} /></div>
+    <div className={`chart-empty${isLoading ? " chart-empty-loading" : ""}`} role={isLoading ? "status" : undefined} aria-live={isLoading ? "polite" : undefined} aria-busy={isLoading}>
+      <div className={`empty-icon${isLoading ? " empty-icon-loading" : ""}`}>
+        {isLoading ? <span className="loading-ring" aria-hidden="true" /> : <Icon name={error ? "about" : "analytics"} size={22} />}
+      </div>
       <strong>{error ? "Analytics unavailable" : loading ? "Loading verified data…" : "No analytics available"}</strong>
-      <span>{error || "No dataset summary has been loaded."}</span>
+      <span>{error || (isLoading ? "Fetching the project dataset and model metrics." : "No dataset summary has been loaded.")}</span>
     </div>
   );
 }
@@ -642,16 +678,27 @@ function App() {
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [analyticsError, setAnalyticsError] = useState("");
   const [history, setHistory] = useState([]);
+  const [loaderProgress, setLoaderProgress] = useState(1);
+  const [minimumLoadingElapsed, setMinimumLoadingElapsed] = useState(false);
+  const [loaderVisible, setLoaderVisible] = useState(true);
+  const [loaderFading, setLoaderFading] = useState(false);
   const connected = health?.status === "healthy";
 
   useEffect(() => {
     let active = true;
+    let healthController;
     const refreshHealth = async () => {
+      const controller = new AbortController();
+      healthController = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 5000);
       try {
-        const response = await checkAPI();
+        const response = await checkAPI(controller.signal);
         if (active) setHealth(response);
       } catch {
         if (active) setHealth(null);
+      } finally {
+        window.clearTimeout(timeoutId);
+        healthController = undefined;
       }
     };
     refreshHealth();
@@ -659,12 +706,15 @@ function App() {
     return () => {
       active = false;
       window.clearInterval(intervalId);
+      healthController?.abort();
     };
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetch("/analytics.json")
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+    fetch("/analytics.json", { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("The analytics summary could not be loaded.");
         return response.json();
@@ -676,33 +726,75 @@ function App() {
         if (active) setAnalytics(data);
       })
       .catch((requestError) => {
-        if (active) setAnalyticsError(requestError?.message || "Analytics data is unavailable.");
+        if (active) {
+          setAnalyticsError(
+            requestError?.name === "AbortError"
+              ? "Loading the analytics summary timed out. Please refresh to try again."
+              : requestError?.message || "Analytics data is unavailable.",
+          );
+        }
       })
       .finally(() => {
+        window.clearTimeout(timeoutId);
         if (active) setAnalyticsLoading(false);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, []);
+
+  useEffect(() => {
+    const startedAt = performance.now();
+    let frameId;
+    const updateProgress = (now) => {
+      const elapsed = now - startedAt;
+      const progress = Math.min(99, Math.floor((elapsed / MINIMUM_LOADING_DURATION) * 98) + 1);
+      setLoaderProgress(progress);
+      if (elapsed >= MINIMUM_LOADING_DURATION) {
+        setMinimumLoadingElapsed(true);
+      } else {
+        frameId = window.requestAnimationFrame(updateProgress);
+      }
+    };
+    frameId = window.requestAnimationFrame(updateProgress);
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
+
+  useEffect(() => {
+    if (analyticsLoading || !minimumLoadingElapsed || !loaderVisible) return undefined;
+    setLoaderProgress(100);
+    setLoaderFading(true);
+    const hideTimerId = window.setTimeout(() => setLoaderVisible(false), 180);
+    return () => window.clearTimeout(hideTimerId);
+  }, [analyticsLoading, loaderVisible, minimumLoadingElapsed]);
 
   const sortedHistory = useMemo(() => [...history].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)), [history]);
   const addPrediction = (prediction) => setHistory((current) => [prediction, ...current]);
+  const appShellClass = loaderVisible
+    ? `app-shell ${loaderFading ? "app-shell-revealing" : "app-shell-preloading"}`
+    : "app-shell";
 
   return (
-    <div className="app-shell">
-      <Sidebar activePage={activePage} onNavigate={setActivePage} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="main-shell">
-        <Topbar page={activePage} connected={connected} onMenuClick={() => setSidebarOpen(true)} navigationOpen={sidebarOpen} />
-        <main className="main-content">
-          {activePage === "overview" && <Overview analytics={analytics} analyticsLoading={analyticsLoading} analyticsError={analyticsError} health={health} history={sortedHistory} onNavigate={setActivePage} />}
-          {activePage === "predict" && <PredictionPage connected={connected} history={sortedHistory} onPrediction={addPrediction} />}
-          {activePage === "analytics" && <AnalyticsPage analytics={analytics} loading={analyticsLoading} error={analyticsError} />}
-          {activePage === "models" && <ModelsPage analytics={analytics} loading={analyticsLoading} error={analyticsError} health={health} />}
-          {activePage === "history" && <HistoryPage history={sortedHistory} onNavigate={setActivePage} />}
-          {activePage === "about" && <AboutPage health={health} analytics={analytics} />}
-        </main>
-        <footer className="app-footer"><span>EstateIQ <i /> Pakistan Real Estate Price Intelligence</span><span>Predictions are estimates, not valuations.</span></footer>
+    <>
+      <div className={appShellClass} aria-hidden={loaderVisible && !loaderFading}>
+        <Sidebar activePage={activePage} onNavigate={setActivePage} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <div className="main-shell">
+          <Topbar page={activePage} connected={connected} onMenuClick={() => setSidebarOpen(true)} navigationOpen={sidebarOpen} />
+          <main className="main-content">
+            {activePage === "overview" && <Overview analytics={analytics} analyticsLoading={analyticsLoading} analyticsError={analyticsError} health={health} history={sortedHistory} onNavigate={setActivePage} />}
+            {activePage === "predict" && <PredictionPage connected={connected} history={sortedHistory} onPrediction={addPrediction} />}
+            {activePage === "analytics" && <AnalyticsPage analytics={analytics} loading={analyticsLoading} error={analyticsError} />}
+            {activePage === "models" && <ModelsPage analytics={analytics} loading={analyticsLoading} error={analyticsError} health={health} />}
+            {activePage === "history" && <HistoryPage history={sortedHistory} onNavigate={setActivePage} />}
+            {activePage === "about" && <AboutPage health={health} analytics={analytics} />}
+          </main>
+          <footer className="app-footer"><span>EstateIQ <i /> Pakistan Real Estate Price Intelligence</span><span>Predictions are estimates, not valuations.</span></footer>
+        </div>
       </div>
-    </div>
+      {loaderVisible && <InitialLoadingScreen progress={loaderProgress} fading={loaderFading} />}
+    </>
   );
 }
 
